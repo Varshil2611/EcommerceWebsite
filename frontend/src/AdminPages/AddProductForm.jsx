@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "react-toastify/dist/ReactToastify.css";
 import API from "../api/axios.js";
+
 const AddProductForm = () => {
   const [productData, setProductData] = useState({
     name: "",
@@ -11,10 +12,10 @@ const AddProductForm = () => {
     subCategory: "",
     sizes: ["S", "M", "L", "XL"],
     selectedSizes: [],
+    stock: {},
     bestseller: false,
   });
 
-  // ✅ NEW: loading state
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
@@ -27,10 +28,13 @@ const AddProductForm = () => {
             ? [...prevData.selectedSizes, value]
             : prevData.selectedSizes.filter((size) => size !== value);
 
-          return { ...prevData, selectedSizes: updatedSizes };
-        } else {
-          return { ...prevData, [name]: checked };
+          return {
+            ...prevData,
+            selectedSizes: updatedSizes,
+          };
         }
+
+        return { ...prevData, [name]: checked };
       }
 
       if (type === "file") {
@@ -41,18 +45,53 @@ const AddProductForm = () => {
     });
   };
 
+  // Handle size-wise stock quantity
+  const handleStockChange = (size, value) => {
+    setProductData((prevData) => ({
+      ...prevData,
+      stock: {
+        ...prevData.stock,
+        [size]: value,
+      },
+    }));
+  };
+
+  // Calculate total stock
+  const totalStock = productData.selectedSizes.reduce(
+    (total, size) => total + Number(productData.stock[size] || 0),
+    0,
+  );
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // ✅ prevent multiple clicks
     if (loading) return;
 
-    if (!productData.name || !productData.description || !productData.price) {
+    if (
+      !productData.name ||
+      !productData.description ||
+      !productData.price ||
+      !productData.category ||
+      !productData.selectedSizes.length
+    ) {
       alert("Please fill in all required fields.");
       return;
     }
 
-    setLoading(true); // ✅ start loading
+    // Validate stock
+    for (const size of productData.selectedSizes) {
+      if (
+        productData.stock[size] === undefined ||
+        productData.stock[size] === "" ||
+        !Number.isInteger(Number(productData.stock[size])) ||
+        Number(productData.stock[size]) < 0
+      ) {
+        alert(`Please enter valid stock for size ${size}`);
+        return;
+      }
+    }
+
+    setLoading(true);
 
     const formData = new FormData();
 
@@ -62,7 +101,21 @@ const AddProductForm = () => {
     formData.append("category", productData.category);
     formData.append("subCategory", productData.subCategory);
     formData.append("bestseller", productData.bestseller);
+
     formData.append("sizes", JSON.stringify(productData.selectedSizes));
+
+    // Send size-wise stock
+    formData.append(
+      "stock",
+      JSON.stringify(
+        Object.fromEntries(
+          productData.selectedSizes.map((size) => [
+            size,
+            Number(productData.stock[size]),
+          ]),
+        ),
+      ),
+    );
 
     if (productData.image) {
       formData.append("image", productData.image);
@@ -77,7 +130,6 @@ const AddProductForm = () => {
 
       alert("Product Added Successfully!");
 
-      // reset form
       setProductData({
         name: "",
         description: "",
@@ -87,13 +139,14 @@ const AddProductForm = () => {
         subCategory: "",
         sizes: ["S", "M", "L", "XL"],
         selectedSizes: [],
+        stock: {},
         bestseller: false,
       });
     } catch (error) {
       console.error("Error adding product:", error);
-      alert("Error adding product.");
+      alert(error.response?.data?.message || "Error adding product.");
     } finally {
-      setLoading(false); // ✅ always reset
+      setLoading(false);
     }
   };
 
@@ -105,38 +158,32 @@ const AddProductForm = () => {
         {/* Product Name & Description */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div>
-            <label
-              htmlFor="name"
-              className="block text-gray-700 font-medium mb-2"
-            >
+            <label className="block text-gray-700 font-medium mb-2">
               Product Name
             </label>
+
             <input
               type="text"
-              id="name"
               name="name"
               value={productData.name}
               onChange={handleChange}
               required
-              className="w-full p-2 border border-gray-300 rounded"
+              className="w-full p-2 border rounded"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="description"
-              className="block text-gray-700 font-medium mb-2"
-            >
+            <label className="block text-gray-700 font-medium mb-2">
               Description
             </label>
+
             <textarea
-              id="description"
               name="description"
               value={productData.description}
               onChange={handleChange}
               required
               rows="4"
-              className="w-full p-2 border border-gray-300 rounded"
+              className="w-full p-2 border rounded"
             />
           </div>
         </div>
@@ -144,37 +191,32 @@ const AddProductForm = () => {
         {/* Price & Image */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div>
-            <label
-              htmlFor="price"
-              className="block text-gray-700 font-medium mb-2"
-            >
+            <label className="block text-gray-700 font-medium mb-2">
               Price
             </label>
+
             <input
               type="number"
-              id="price"
               name="price"
               value={productData.price}
               onChange={handleChange}
+              min="0"
               required
-              className="w-full p-2 border border-gray-300 rounded"
+              className="w-full p-2 border rounded"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="image"
-              className="block text-gray-700 font-medium mb-2"
-            >
+            <label className="block text-gray-700 font-medium mb-2">
               Product Image
             </label>
+
             <input
               type="file"
-              id="image"
               name="image"
               accept="image/*"
               onChange={handleChange}
-              className="w-full p-2 border border-gray-300 rounded"
+              className="w-full p-2 border rounded"
             />
           </div>
         </div>
@@ -182,19 +224,16 @@ const AddProductForm = () => {
         {/* Category & Subcategory */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div>
-            <label
-              htmlFor="category"
-              className="block text-gray-700 font-medium mb-2"
-            >
+            <label className="block text-gray-700 font-medium mb-2">
               Category
             </label>
+
             <select
-              id="category"
               name="category"
               value={productData.category}
               onChange={handleChange}
               required
-              className="w-full p-2 border border-gray-300 rounded"
+              className="w-full p-2 border rounded"
             >
               <option value="">Select a Category</option>
               <option value="Men">Men</option>
@@ -205,19 +244,16 @@ const AddProductForm = () => {
 
           {productData.category && (
             <div>
-              <label
-                htmlFor="subCategory"
-                className="block text-gray-700 font-medium mb-2"
-              >
+              <label className="block text-gray-700 font-medium mb-2">
                 Subcategory
               </label>
+
               <select
-                id="subCategory"
                 name="subCategory"
                 value={productData.subCategory}
                 onChange={handleChange}
                 required
-                className="w-full p-2 border border-gray-300 rounded"
+                className="w-full p-2 border rounded"
               >
                 <option value="">Select a Subcategory</option>
                 <option value="Topwear">Topwear</option>
@@ -229,46 +265,81 @@ const AddProductForm = () => {
         </div>
 
         {/* Sizes */}
-        {productData.sizes && productData.sizes.length > 0 && (
+        <div className="mb-6">
+          <h3 className="text-lg font-semibold text-gray-700 mb-3">
+            Select Sizes
+          </h3>
+
+          <div className="grid grid-cols-4 gap-2">
+            {productData.sizes.map((size) => (
+              <label
+                key={size}
+                className={`flex items-center justify-center p-3 border rounded cursor-pointer
+                  ${
+                    productData.selectedSizes.includes(size)
+                      ? "border-gray-800 bg-gray-100"
+                      : "border-gray-200"
+                  }`}
+              >
+                <input
+                  type="checkbox"
+                  name="sizes"
+                  value={size}
+                  checked={productData.selectedSizes.includes(size)}
+                  onChange={handleChange}
+                  className="hidden"
+                />
+
+                {size}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* Size-wise Stock Management */}
+        {productData.selectedSizes.length > 0 && (
           <div className="mb-6">
-            <h3 className="text-lg font-semibold text-gray-700 mb-2">
-              Select Size:
+            <h3 className="text-lg font-semibold text-gray-700 mb-3">
+              Manage Stock Quantity
             </h3>
-            <div className="grid grid-cols-4 gap-2">
-              {productData.sizes.map((size, index) => (
-                <label
-                  key={index}
-                  className={`flex items-center justify-center p-3 border rounded cursor-pointer transition-colors
-                    ${
-                      productData.selectedSizes.includes(size)
-                        ? "border-gray-800 bg-gray-50 text-gray-700"
-                        : "border-gray-200 hover:border-blue-200"
-                    }`}
+
+            <div className="space-y-3">
+              {productData.selectedSizes.map((size) => (
+                <div
+                  key={size}
+                  className="flex items-center justify-between gap-4 border p-3 rounded"
                 >
+                  <label className="font-medium text-gray-700">
+                    Size {size}
+                  </label>
+
                   <input
-                    type="checkbox"
-                    name="sizes"
-                    value={size}
-                    checked={productData.selectedSizes.includes(size)}
-                    onChange={handleChange}
-                    className="hidden"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="Enter quantity"
+                    value={productData.stock[size] ?? ""}
+                    onChange={(e) => handleStockChange(size, e.target.value)}
+                    required
+                    className="w-40 p-2 border rounded"
                   />
-                  {size}
-                </label>
+                </div>
               ))}
+            </div>
+
+            <div className="mt-4 p-3 bg-gray-100 rounded">
+              <p className="font-semibold">
+                Total Available Stock: {totalStock}
+              </p>
             </div>
           </div>
         )}
 
         {/* Bestseller */}
         <div className="mb-4">
-          <label
-            htmlFor="bestseller"
-            className="flex items-center text-gray-700 font-medium"
-          >
+          <label className="flex items-center text-gray-700 font-medium">
             <input
               type="checkbox"
-              id="bestseller"
               name="bestseller"
               checked={productData.bestseller}
               onChange={handleChange}
@@ -278,12 +349,12 @@ const AddProductForm = () => {
           </label>
         </div>
 
-        {/* Submit Button */}
+        {/* Submit */}
         <div className="mt-6">
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2 bg-gray-800 text-white font-bold rounded"
+            className="w-full py-2 bg-gray-800 text-white font-bold rounded disabled:opacity-50"
           >
             {loading ? "Adding..." : "Add Product"}
           </button>

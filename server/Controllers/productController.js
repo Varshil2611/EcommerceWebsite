@@ -37,10 +37,45 @@ export const getProductById = async (req, res) => {
   }
 };
 
-// Create a new product
 export const createProduct = async (req, res) => {
   try {
-    const { name, description, price, category, subCategory, sizes, bestseller } = req.body;
+    const {
+      name,
+      description,
+      price,
+      category,
+      subCategory,
+      sizes,
+      bestseller,
+      stock,
+    } = req.body;
+
+    const parsedSizes = JSON.parse(sizes);
+    const parsedStock = JSON.parse(stock);
+
+    if (
+      !parsedStock ||
+      typeof parsedStock !== "object" ||
+      Array.isArray(parsedStock)
+    ) {
+      return res.status(400).json({
+        message: "Invalid stock data",
+      });
+    }
+
+    for (const size of parsedSizes) {
+      const quantity = parsedStock[size];
+
+      if (
+        quantity === undefined ||
+        !Number.isInteger(Number(quantity)) ||
+        Number(quantity) < 0
+      ) {
+        return res.status(400).json({
+          message: `Invalid stock quantity for size ${size}`,
+        });
+      }
+    }
 
     let image = null;
 
@@ -51,8 +86,9 @@ export const createProduct = async (req, res) => {
           (error, result) => {
             if (error) reject(error);
             else resolve(result);
-          }
+          },
         );
+
         stream.end(req.file.buffer);
       });
 
@@ -66,8 +102,9 @@ export const createProduct = async (req, res) => {
       category,
       subCategory,
       image,
-      sizes: JSON.parse(sizes),
+      sizes: parsedSizes,
       bestseller,
+      stock: parsedStock,
     });
 
     await newProduct.save();
@@ -76,8 +113,9 @@ export const createProduct = async (req, res) => {
       message: "Product created successfully",
       product: newProduct,
     });
-
   } catch (error) {
+    console.error("Create product error:", error);
+
     res.status(500).json({
       message: "Error creating product",
       error: error.message,
@@ -85,40 +123,101 @@ export const createProduct = async (req, res) => {
   }
 };
 
-// Update a product
 export const updateProduct = async (req, res) => {
-  const { name, description, price, category, subCategory, sizes, bestseller } =
-    req.body;
-  const image = req.file ? req.file.path : undefined;
-
-  const updatedProductData = {
-    name,
-    description,
-    price,
-    category,
-    subCategory,
-    sizes: JSON.parse(sizes),
-    bestseller,
-  };
-
-  if (image) {
-    updatedProductData.image = image;
-  }
-
   try {
+    const {
+      name,
+      description,
+      price,
+      category,
+      subCategory,
+      sizes,
+      bestseller,
+      stock,
+    } = req.body;
+
+    const parsedSizes = JSON.parse(sizes);
+    const parsedStock = JSON.parse(stock);
+
+    // Validate stock
+    if (
+      !parsedStock ||
+      typeof parsedStock !== "object" ||
+      Array.isArray(parsedStock)
+    ) {
+      return res.status(400).json({
+        message: "Invalid stock data",
+      });
+    }
+
+    for (const size of parsedSizes) {
+      const quantity = parsedStock[size];
+
+      if (
+        quantity === undefined ||
+        !Number.isInteger(Number(quantity)) ||
+        Number(quantity) < 0
+      ) {
+        return res.status(400).json({
+          message: `Invalid stock quantity for size ${size}`,
+        });
+      }
+    }
+
+    const updatedProductData = {
+      name,
+      description,
+      price,
+      category,
+      subCategory,
+      sizes: parsedSizes,
+      bestseller,
+      stock: parsedStock,
+    };
+
+    // Upload new image if provided
+    if (req.file) {
+      const uploadResult = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          { folder: "products" },
+          (error, result) => {
+            if (error) reject(error);
+            else resolve(result);
+          },
+        );
+
+        stream.end(req.file.buffer);
+      });
+
+      updatedProductData.image = uploadResult.secure_url;
+    }
+
     const product = await Product.findByIdAndUpdate(
       req.params.id,
       updatedProductData,
-      { new: true },
+      {
+        new: true,
+        runValidators: true,
+      },
     );
+
     if (!product) {
-      return res.status(404).json({ message: "Product not found" });
+      return res.status(404).json({
+        message: "Product not found",
+      });
     }
-    res.json({ message: "Product updated successfully", product });
+
+    res.json({
+      message: "Product updated successfully",
+      product,
+    });
   } catch (error) {
-    res
-      .status(500)
-      .json({ message: "Error updating product", error: error.message });
+    console.error("Update product error:", error);
+
+    res.status(500).json({
+      message: "Error updating product",
+      error: error.message,
+    });
   }
 };
 

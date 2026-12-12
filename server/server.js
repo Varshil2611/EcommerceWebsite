@@ -17,13 +17,15 @@ import * as contactController from "./Controllers/contactController.js";
 const app = express();
 
 // Middleware
-app.use(cors({
-  origin: [
-    "http://localhost:5173",          
-    "https://ecommerce-website-six-azure.vercel.app",    
-  ],
-  credentials: true
-}));
+app.use(
+  cors({
+    origin: [
+      "http://localhost:5173",
+      "https://ecommerce-website-six-azure.vercel.app",
+    ],
+    credentials: true,
+  }),
+);
 app.use(express.json());
 
 // MongoDB
@@ -37,9 +39,9 @@ const upload = multer({ storage });
 
 //Orders
 app.post("/api/orders/placeorder", orderController.createOrder);
-app.get("/api/orders/status-overview", orderController.getOrdersStatusSummary); // 👈 moved UP
+app.get("/api/orders/status-overview", orderController.getOrdersStatusSummary); 
 app.get("/api/orders", orderController.getAllOrders);
-app.get("/api/orders/:userId", orderController.getUserOrders);            // 👈 dynamic LAST
+app.get("/api/orders/:userId", orderController.getUserOrders);
 app.patch("/api/orders/:orderId/status", orderController.StatusChange);
 
 // Users

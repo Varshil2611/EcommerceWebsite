@@ -27,12 +27,12 @@ export const registerUser = async (req, res) => {
 
 export const loginUser = async (req, res) => {
   const { email, password } = req.body;
-  // ✅ Temporarily log to debug
+  
   console.log("Login attempt:", email, password);
   console.log("Admin email from env:", process.env.ADMIN_EMAIL);
   console.log("Admin password from env:", process.env.ADMIN_PASSWORD);
   try {
-    // ✅ Check admin credentials first
+
     if (
       email === process.env.ADMIN_EMAIL &&
       password === process.env.ADMIN_PASSWORD
@@ -55,7 +55,7 @@ export const loginUser = async (req, res) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
-    // ✅ Compare plain password (since you're not using bcrypt)
+    
     if (user.password !== password) {
       return res.status(400).json({ message: "Invalid credentials" });
     }
